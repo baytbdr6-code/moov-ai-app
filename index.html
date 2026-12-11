@@ -1,1 +1,157 @@
 
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOOV AI - Video Generator</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#090d19;
+ color:white;
+ font-family:Arial,sans-serif;
+ min-height:100vh;
+}
+main{max-width:650px;margin:auto;padding:25px 18px}
+header{text-align:center;margin:25px 0 35px}
+.logo{font-size:42px;font-weight:bold;color:#8b7cff}
+header p{color:#aeb5ca}
+.panel{
+ background:#151c2e;
+ border:1px solid #29334e;
+ border-radius:18px;
+ padding:22px;
+}
+label{display:block;margin:15px 0 10px}
+textarea{
+ width:100%;height:130px;
+ background:#0c1323;color:white;
+ border:1px solid #394565;
+ border-radius:12px;padding:14px;
+ font-size:16px;resize:vertical;
+}
+button{
+ width:100%;padding:16px;
+ border:0;border-radius:12px;
+ background:#7562ff;color:white;
+ font-size:17px;font-weight:bold;
+ margin-top:18px;
+}
+button:disabled{opacity:.5}
+#status{text-align:center;margin-top:20px;color:#c2b8ff;line-height:1.7}
+video{width:100%;margin-top:20px;border-radius:12px;background:#000}
+a{color:#b5a8ff}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="logo">MOOV AI</div>
+<h2>AI VIDEO GENERATOR</h2>
+<p>حوّل أفكارك إلى فيديو بالذكاء الاصطناعي</p>
+</header>
+
+<section class="panel">
+<label for="prompt">اكتب وصف الفيديو:</label>
+<textarea id="prompt" placeholder="مثلاً: موزة كرتونية ترقص في صالون أزرق..."></textarea>
+
+<button id="generate">إنشاء الفيديو</button>
+<div id="status"></div>
+<div id="result"></div>
+</section>
+</main>
+
+<script>
+const API = "https://moov-ai-server.vercel.app";
+
+const button = document.getElementById("generate");
+const statusBox = document.getElementById("status");
+const result = document.getElementById("result");
+
+button.addEventListener("click", async () => {
+  const prompt = document.getElementById("prompt").value.trim();
+
+  if (!prompt) {
+    statusBox.textContent = "اكتب وصف الفيديو أولاً.";
+    return;
+  }
+
+  button.disabled = true;
+  result.replaceChildren();
+  statusBox.textContent = "جارٍ إرسال طلب إنشاء الفيديو...";
+
+  try {
+    const response = await fetch(API + "/generate", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({prompt})
+    });
+
+    const task = await response.json();
+
+    if (!response.ok) {
+      throw new Error(task.error || "تعذر إنشاء الطلب");
+    }
+
+    const id = task.video_id || task.id || task.task_id;
+
+    if (!id) throw new Error("لم يصل رقم مهمة الفيديو.");
+
+    statusBox.textContent = "تم إرسال الطلب، جارٍ إنشاء الفيديو...";
+
+    for (let i = 0; i < 120; i++) {
+      await new Promise(resolve => setTimeout(resolve, 3000));
+
+      const check = await fetch(
+        API + "/status/" + encodeURIComponent(id)
+      );
+
+      const data = await check.json();
+
+      if (!check.ok) {
+        throw new Error(data.error || "تعذر متابعة الفيديو");
+      }
+
+      statusBox.textContent =
+        "حالة الفيديو: " + (data.status || "قيد المعالجة") +
+        " — " + (data.progress ?? 0) + "%";
+
+      if (data.status === "completed" && data.url) {
+        const video = document.createElement("video");
+        video.controls = true;
+        video.playsInline = true;
+        video.src = data.url;
+
+        const link = document.createElement("a");
+        link.href = data.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "فتح الفيديو وحفظه";
+
+        const paragraph = document.createElement("p");
+        paragraph.style.textAlign = "center";
+        paragraph.appendChild(link);
+
+        result.append(video, paragraph);
+        statusBox.textContent = "اكتمل الفيديو بنجاح! 🎉";
+        return;
+      }
+
+      if (data.status === "failed") {
+        throw new Error(data.error || "فشل إنشاء الفيديو");
+      }
+    }
+
+    statusBox.textContent =
+      "ما زال الفيديو قيد المعالجة. تحقق لاحقاً.";
+  } catch (error) {
+    statusBox.textContent = "حدث خطأ: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
